@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traction Rig Test Comparison</title>
+<!--
+  Traction Rig Test Comparison - the browser version of Traction_Comparison.xlsm.
+  Runs entirely in the browser: no installation, no internet connection and no external
+  libraries. Open this file in Chrome, Edge, Firefox or Safari and load the workbook
+  (its "tstdata" sheet is read) or a CSV with the same columns. Data never leaves the computer.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --panel: #f7f7f5; --surface: #fcfcfb; --ink: #1b1b1a; --ink-2: #52514e; --muted: #75746f;
+  --line: #dcdbd6; --grid: #e7e6e2; --axis: #b9b8b2; --accent: #1f4e78; --accent-ink: #ffffff;
+  --accent-soft: #e3edf7; --sel: #eef4fb; --err: #b42318; --err-soft: #fdecea; --hilite: #fff4c2;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #141413; --panel: #1d1d1c; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #9a998f;
+    --line: #3a3a37; --grid: #2c2c2a; --axis: #55554f; --accent: #6ea8e0; --accent-ink: #0b1a29;
+    --accent-soft: #1e2f40; --sel: #1f2a36; --err: #f97066; --err-soft: #3a1d1a; --hilite: #3d3415;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141413; --panel: #1d1d1c; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #9a998f;
+  --line: #3a3a37; --grid: #2c2c2a; --axis: #55554f; --accent: #6ea8e0; --accent-ink: #0b1a29;
+  --accent-soft: #1e2f40; --sel: #1f2a36; --err: #f97066; --err-soft: #3a1d1a; --hilite: #3d3415;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+button, input { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---- app bar */
+.appbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+  padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+.appbar h1 { font-size: 18px; }
+.status { margin: 0; color: var(--muted); font-size: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--bg); cursor: pointer; white-space: nowrap; min-height: 32px; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.small { padding: 3px 9px; font-size: 12px; min-height: 26px; }
+.btn:focus-visible, .field:focus-visible, .sortbtn:focus-visible, tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---- layout */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(440px, 38%); gap: 0; align-items: start; }
+.layout[hidden] { display: none; }
+main { padding: 16px; min-width: 0; }
+aside { border-left: 1px solid var(--line); background: var(--panel); padding: 14px 16px; position: sticky; top: 53px;
+  max-height: calc(100vh - 53px); display: flex; flex-direction: column; min-width: 0; }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }
+  aside .tablewrap { max-height: 520px; }
+}
+section + section { margin-top: 22px; }
+.sectionhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
+.sectionhead h2 { font-size: 16px; }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+
+/* ---- test slots */
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.slot { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); cursor: pointer; }
+.slot.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.slot .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; flex: none; }
+.slot input { width: 100%; margin-top: 4px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--bg); font-size: 16px; font-weight: 700; }
+.slot input.bad { border-color: var(--err); background: var(--err-soft); }
+.slot .sub { font-size: 12px; color: var(--muted); margin-top: 3px; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot .sub.err { color: var(--err); }
+.slot .x { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
+.slot .x:hover { color: var(--ink); background: var(--line); }
+.slotbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* ---- tables */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+table.grid { border-collapse: collapse; font-size: 13px; width: 100%; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+table.grid thead th { background: var(--accent); color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
+table.grid tbody th { background: var(--panel); font-weight: 600; white-space: nowrap; }
+table.grid td.num { text-align: right; white-space: nowrap; }
+table.summary td { min-width: 110px; font-weight: 600; }
+table.summary td.comments { font-weight: 400; min-width: 150px; }
+table.summary tr.group th { background: transparent; border-left: 0; border-right: 0; padding-top: 12px; color: var(--muted);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+details.more { margin-top: 10px; }
+details.more summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.unit { color: var(--muted); font-weight: 400; }
+
+/* ---- charts */
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+.chart { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 12px 6px; min-width: 0; position: relative; }
+.chart h3 { font-size: 15px; text-align: center; }
+.chart .subtitle { text-align: center; color: var(--ink-2); font-size: 12px; font-weight: 600; margin-top: 1px; }
+.chart .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin: 8px 0 0; font-size: 12px; color: var(--ink-2); }
+.chart .legend span { display: inline-flex; align-items: center; }
+.chart .empty { color: var(--muted); text-align: center; padding: 40px 10px; font-size: 13px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart svg text { font-family: inherit; fill: var(--ink-2); }
+.chart svg .tick { font-size: 11px; fill: var(--muted); }
+.chart svg .axtitle { font-size: 12px; font-weight: 600; fill: var(--ink-2); }
+.chart svg .val { font-size: 11px; fill: var(--ink); }
+.chart svg .na { font-size: 11px; fill: var(--muted); font-style: italic; }
+.chart svg .cat { font-size: 12px; fill: var(--ink); font-weight: 600; }
+.chart svg .catsub { font-size: 11px; fill: var(--muted); }
+.chart svg .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart svg .baseline { stroke: var(--axis); stroke-width: 1; }
+.chart svg .hit { fill: transparent; cursor: default; }
+.chart svg .bar, .chart svg text { pointer-events: none; }
+.chart svg .bar.on { filter: brightness(1.12); }
+.tooltip { position: fixed; z-index: 20; pointer-events: none; background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15); max-width: 260px; }
+.tooltip b { font-size: 13px; }
+.tooltip .tv { font-variant-numeric: tabular-nums; font-weight: 600; }
+.empty-state { color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 28px; text-align: center; }
+
+/* ---- test list */
+aside h2 { font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+aside h2 .count { color: var(--muted); font-size: 12px; font-weight: 400; }
+.field { width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.sortbar { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; align-items: center; }
+.sortbar .lbl { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.sortbtn { border: 1px solid var(--accent); background: var(--bg); color: var(--accent); border-radius: 999px; font-size: 11px;
+  font-weight: 700; letter-spacing: .03em; padding: 3px 10px; cursor: pointer; }
+.sortbtn.on { background: var(--accent); color: var(--accent-ink); }
+.tablewrap { overflow: auto; flex: 1; min-height: 120px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+table.list { border-collapse: collapse; width: 100%; font-size: 12px; }
+table.list th { position: sticky; top: 0; background: var(--accent); color: var(--accent-ink); text-align: left; padding: 5px 6px;
+  font-weight: 600; z-index: 1; }
+table.list td { padding: 4px 6px; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }
+table.list td:first-child, table.list td:nth-child(2) { white-space: nowrap; }
+table.list tbody tr { cursor: pointer; }
+table.list tbody tr:hover { background: var(--sel); }
+table.list tr.picked td { background: var(--accent-soft); font-weight: 600; }
+table.list td:first-child { font-weight: 600; }
+table.list .slotmark { display: inline-block; min-width: 18px; text-align: center; color: #fff; border-radius: 4px; font-size: 11px;
+  font-weight: 700; margin-left: 6px; padding: 0 3px; }
+mark { background: var(--hilite); color: inherit; padding: 0; }
+
+/* ---- start screen */
+.dropzone { max-width: 640px; margin: 48px auto; padding: 32px 28px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; }
+.dropzone[hidden] { display: none; }
+.dropzone h2 { font-size: 20px; margin-bottom: 8px; }
+.dropzone ol { text-align: left; margin: 18px auto 10px; max-width: 520px; padding-left: 20px; }
+.dropzone li { margin: 6px 0; }
+body.dragover .dropzone, body.dragover main { outline: 3px dashed var(--accent); outline-offset: -8px; }
+.error { color: var(--err); font-weight: 600; }
+.notice { background: var(--hilite); border-radius: 6px; padding: 6px 10px; font-size: 12px; margin-top: 8px; }
+
+@media (max-width: 600px) {
+  .appbar { padding: 10px 16px; }
+  main { padding: 14px 16px; }
+  aside { padding: 14px 16px; }
+  .appbar h1 { font-size: 16px; }
+}
+@media print {
+  @page { size: landscape; margin: 12mm; }
+  html, body { background: #fff; color: #000; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #chartsSection { break-before: page; }
+  .appbar .actions, aside, .slotbar, .no-print, .slot .x { display: none !important; }
+  .appbar { position: static; background: #fff; border: 0; padding: 0 0 8px; }
+  .layout { display: block; }
+  main { padding: 0; }
+  .slot { break-inside: avoid; }
+  .slot input { border: 0; padding: 0; background: none; }
+  .chart { break-inside: avoid; }
+  .scroll { overflow: visible; }
+  details.more:not([open]) { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div>
+    <h1>Traction Rig Test Comparison</h1>
+    <p class="status" id="status">No data loaded</p>
+  </div>
+  <div class="actions">
+    <label class="btn primary" title="Open Traction_Comparison.xlsm (the tstdata sheet is read) or a CSV with the same columns">
+      Open data file…<input type="file" id="file" accept=".xlsx,.xlsm,.csv,.txt" hidden>
+    </label>
+    <button class="btn" id="exportCsv" disabled title="All recorded values for the selected tests">⬇ CSV</button>
+    <button class="btn" id="print" disabled title="Print, or save as PDF">Print / PDF</button>
+  </div>
+</header>
+
+<div class="layout" id="layout" hidden>
+  <main id="main">
+    <section>
+      <div class="sectionhead">
+        <h2>Select data</h2>
+        <span class="hint no-print" style="margin:0">Type a test no. or pick from the list · click a test in the list to fill the highlighted slot</span>
+      </div>
+      <datalist id="testIds"></datalist>
+      <div class="slots" id="slots"></div>
+      <div class="slotbar">
+        <button class="btn small" id="addSlot">+ Add test</button>
+        <button class="btn small" id="clearSlots">Clear all</button>
+      </div>
+      <div id="notices"></div>
+    </section>
+
+    <section>
+      <div class="sectionhead"><h2>Test details</h2></div>
+      <div id="summary"></div>
+    </section>
+
+    <section id="chartsSection">
+      <div class="sectionhead"><h2>Charts</h2></div>
+      <div class="charts" id="charts"></div>
+    </section>
+  </main>
+
+  <aside>
+    <h2>Test list <span class="count" id="listCount"></span></h2>
+    <input class="field" id="filter" type="search" placeholder="Filter: test, grade, material, impregnant, LSO…" autocomplete="off" spellcheck="false" style="margin-top:8px">
+    <div class="sortbar" id="sortbar"><span class="lbl">Sort by</span></div>
+    <div class="tablewrap" id="listWrap">
+      <table class="list" id="list">
+        <thead><tr><th>Test #</th><th>Grade</th><th>Base material</th><th>Impregnant 1</th><th>Impregnant 2</th><th>LSO#</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="hint">Click a test to put it in the highlighted slot; click it again to remove it. Click a sort button twice to reverse the order.</p>
+    <p class="hint">Data is remembered on this computer. <button class="btn small" id="forget">Forget saved data</button></p>
+  </aside>
+</div>
+
+<div class="dropzone" id="drop">
+  <h2>Load the test data to start</h2>
+  <div>Drop the workbook here, or use <b>Open data file…</b></div>
+  <ol>
+    <li>Use the existing <i>Traction_Comparison.xlsm</i> (or .xlsx). Its <b>tstdata</b> sheet is read, so keep adding tests there as before. A CSV with the same columns also works.</li>
+    <li>Pick up to five tests (or add more slots), by typing the test number or clicking it in the test list.</li>
+    <li>Sort the test list by test, grade, base material, impregnant or LSO, then print or save as PDF.</li>
+  </ol>
+  <p class="hint">Everything runs in this browser. The file is not uploaded anywhere.</p>
+  <p class="error" id="loadError"></p>
+</div>
+
+<div class="tooltip" id="tip" hidden></div>
+
+<script>
+'use strict';
+
+/* ============================================================ definitions */
+const STORE_KEY = 'traction-compare-v1';
+const DEFAULT_SLOTS = 5, MAX_SLOTS = 8;
+const MILES = 'Miles Per 1/8 Inch';
+
+// Columns of the tstdata sheet, in sheet order. `num` = number format used for display.
+const FIELDS = [
+  { key: 'test', head: 'Test #', alias: ['test', 'testno', 'testnumber'] },
+  { key: 'grade', head: 'Grade' },
+  { key: 'base', head: 'Base material' },
+  { key: 'imp1', head: 'Impregnant 1' },
+  { key: 'imp2', head: 'Impregnant 2' },
+  { key: 'lso', head: 'LSO#', alias: ['lso', 'lsono', 'lsonumber'] },
+  { key: 'motor', head: 'Motor', alias: ['motor', 'tractionmotor'] },
+  { key: 'holder', head: 'Brush Holder Type' },
+  { key: 'spdLow', head: 'Low Speed', num: 2 },
+  { key: 'spdMed', head: 'Med Speed', num: 2 },
+  { key: 'spdHigh', head: 'High Speed', num: 2 },
+  { key: 'lifeLow', head: 'Low Avg Life', num: 0, unit: 'mi per 1/8 in' },
+  { key: 'lifeMed', head: 'Med Avg Life', num: 0, unit: 'mi per 1/8 in' },
+  { key: 'lifeHigh', head: 'High Avg Life', num: 0, unit: 'mi per 1/8 in' },
+  { key: 'mbtbLow', head: 'Low MBTB', num: 2 },
+  { key: 'mbtbMed', head: 'Med MBTB', num: 2 },
+  { key: 'mbtbHigh', head: 'High MBTB', num: 2 },
+  { key: 'btbLocLow', head: 'Low BTB Loc' },
+  { key: 'btbLocMed', head: 'Med BTB Loc' },
+  { key: 'btbLocHigh', head: 'High BTB Loc' },
+  { key: 'tempLow', head: 'Low Max Temp', num: 1, unit: '°C' },
+  { key: 'tempMed', head: 'Med Max Temp', num: 1, unit: '°C' },
+  { key: 'tempHigh', head: 'High Max Temp', num: 1, unit: '°C' },
+  { key: 'tempLocLow', head: 'Low Max Temp Loc' },
+  { key: 'tempLocMed', head: 'Med Max Temp Loc' },
+  { key: 'tempLocHigh', head: 'High Max Temp Loc' },
+  { key: 'ampLow', head: 'Low HC Amp stability', num: 2 },
+  { key: 'ampMed', head: 'Med HC Amp stability', num: 2 },
+  { key: 'ampHigh', head: 'High HC Amp stability', num: 2 },
+  { key: 'commLow', head: 'Low Comm Appearance' },
+  { key: 'commMed', head: 'Med Comm Appearance' },
+  { key: 'commHigh', head: 'High Comm Appearance' },
+  { key: 'coast', head: 'Coast Down Time', num: 0, unit: 's' },
+  { key: 'swa', head: 'Speed Weighted Avg', num: 0, unit: 'mi per 1/8 in' },
+  { key: 'bb', head: '500KW BB Width', num: 1, unit: 'A', alias: ['500kwbbwidth', '500kwblackbandwidth', 'bbwidth'] },
+  { key: 'comments', head: 'General Comments', alias: ['generalcomments', 'comments'] },
+];
+const FIELD = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
+
+// The five charts on the Comparisons sheet, with the same titles, units and number formats.
+const SPEEDS = ['Low Speed', 'Mid Speed', 'High Speed'];
+const CHARTS = [
+  { id: 'life', title: 'Average Incremental Brush Life', y: MILES, keys: ['lifeLow', 'lifeMed', 'lifeHigh'], dp: 0, sep: false },
+  { id: 'temp', title: 'Maximum Brush Temperature', subtitle: '(GE Only)', y: 'Temperature (°C)', keys: ['tempLow', 'tempMed', 'tempHigh'], dp: 0, sep: false,
+    empty: 'No brush temperatures recorded for these tests. Temperatures are measured on GE motors only.' },
+  { id: 'bb', title: '500 KW Black Band Width', y: 'Amps', x: 'Test Number', key: 'bb', dp: 2, sep: false },
+  { id: 'swa', title: 'Speed Weighted Average Brush Life', y: MILES, x: 'Test Number', key: 'swa', dp: 0, sep: true },
+  { id: 'coast', title: 'Coast Down Time From High Speed', y: 'Seconds', x: 'Test Number', key: 'coast', dp: 0, sep: false },
+];
+
+// Summary block (rows 5-8 of the Comparisons sheet), then the extra rows behind "all recorded values".
+const SUMMARY_ROWS = [['Grade', 'grade'], ['LSO No', 'lso'], ['Traction Motor', 'motor'], ['General Comments', 'comments']];
+const DETAIL_GROUPS = [
+  ['Brush', ['base', 'imp1', 'imp2', 'holder']],
+  ['Speeds', ['spdLow', 'spdMed', 'spdHigh']],
+  ['Brush life', ['lifeLow', 'lifeMed', 'lifeHigh', 'swa']],
+  ['MBTB', ['mbtbLow', 'mbtbMed', 'mbtbHigh', 'btbLocLow', 'btbLocMed', 'btbLocHigh']],
+  ['Brush temperature', ['tempLow', 'tempMed', 'tempHigh', 'tempLocLow', 'tempLocMed', 'tempLocHigh']],
+  ['HC amp stability', ['ampLow', 'ampMed', 'ampHigh']],
+  ['Commutator appearance', ['commLow', 'commMed', 'commHigh']],
+  ['Other', ['coast', 'bb']],
+];
+
+// The six sort buttons above the test list (SortByTest, SortByGrade, ... macros).
+const SORTS = [['test', 'TEST'], ['grade', 'GRADE'], ['base', 'BASE MATERIAL'], ['imp1', 'IMPREG 1'], ['imp2', 'IMPREG 2'], ['lso', 'LSO']];
+const LIST_COLS = ['test', 'grade', 'base', 'imp1', 'imp2', 'lso'];
+
+/* ============================================================== utilities */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const normHead = (v) => String(v ?? '').toLowerCase().replace(/[^0-9a-z]/g, '');
+const ERROR_TEXT = /^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|SPILL!|CALC!)$/i;
+const slotColor = (i) => `var(--s${i + 1})`;
+const pad2 = (n) => String(n).padStart(2, '0');
+const fmtDate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+function fmtNum(v, dp, sep = true) {
+  if (!isNum(v)) return '';
+  return v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp, useGrouping: sep });
+}
+/** Display a stored value: numbers in their column's format, text as written. */
+function show(key, v) {
+  if (v == null) return '';
+  const f = FIELD[key];
+  if (isNum(v)) return f && f.num != null ? fmtNum(v, f.num, f.num === 0 && v >= 10000) : String(v);
+  return String(v);
+}
+const naturalKey = (s) => String(s).split(/(\d+)/).filter((t) => t !== '').map((t) => (/^\d+$/.test(t) ? +t : t.toLowerCase()));
+function cmpKeys(a, b) {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i], y = b[i];
+    if (x === y) continue;
+    if (typeof x === typeof y) return x < y ? -1 : 1;
+    return typeof x === 'number' ? -1 : 1;
+  }
+  return a.length - b.length;
+}
+
+/* ============================================================ zip reading */
+async function inflateRaw(bytes) {
+  if (typeof DecompressionStream === 'undefined')
+    throw new Error('This browser cannot read Excel files. Use a current Chrome, Edge, Firefox or Safari, or load a CSV.');
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function unzip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('This is not an .xlsx/.xlsm workbook (older .xls files: re-save as .xlsx or .xlsm in Excel).');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const entries = new Map(), dec = new TextDecoder();
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('The workbook file is damaged (bad zip directory).');
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const off = dv.getUint32(p + 42, true);
+    entries.set(dec.decode(u8.subarray(p + 46, p + 46 + nlen)), { method, csize, off });
+    p += 46 + nlen + xlen + clen;
+  }
+  return {
+    async text(name) {
+      const e = entries.get(name);
+      if (!e) return null;
+      const start = e.off + 30 + dv.getUint16(e.off + 26, true) + dv.getUint16(e.off + 28, true);
+      const raw = u8.subarray(start, start + e.csize);
+      if (e.method === 0) return dec.decode(raw);
+      if (e.method === 8) return dec.decode(await inflateRaw(raw));
+      throw new Error(`Unsupported compression in ${name}.`);
+    },
+  };
+}
+function resolvePath(base, target) {
+  if (target.startsWith('/')) return target.slice(1);
+  const parts = base.split('/').slice(0, -1);
+  for (const seg of target.split('/')) {
+    if (seg === '..') parts.pop(); else if (seg !== '.' && seg !== '') parts.push(seg);
+  }
+  return parts.join('/');
+}
+
+/* =========================================================== xlsx reading */
+const byTag = (node, tag) => Array.from(node.getElementsByTagNameNS('*', tag));
+const kids = (node, tag) => Array.from(node.children).filter((e) => e.localName === tag);
+const attrLocal = (el, local) => { for (const a of el.attributes) if (a.localName === local && a.prefix) return a.value; return null; };
+function colIndex(ref) {
+  let n = 0;
+  for (const ch of ref) { const c = ch.charCodeAt(0); if (c < 65 || c > 90) break; n = n * 26 + (c - 64); }
+  return n - 1;
+}
+async function readXlsx(buf) {
+  const zip = unzip(buf);
+  const parse = async (name) => {
+    const t = await zip.text(name);
+    return t == null ? null : new DOMParser().parseFromString(t, 'application/xml');
+  };
+  let wbPath = 'xl/workbook.xml';
+  const rootRels = await parse('_rels/.rels');
+  if (rootRels) {
+    const r = byTag(rootRels, 'Relationship').find((x) => /\/officeDocument$/.test(x.getAttribute('Type')));
+    if (r) wbPath = resolvePath('', r.getAttribute('Target'));
+  }
+  const wb = await parse(wbPath);
+  if (!wb) throw new Error('No workbook found inside the file.');
+  const rels = await parse(wbPath.replace(/([^/]+)$/, '_rels/$1.rels'));
+  const relTarget = {}, relType = {};
+  for (const r of rels ? byTag(rels, 'Relationship') : []) {
+    relTarget[r.getAttribute('Id')] = resolvePath(wbPath, r.getAttribute('Target'));
+    relType[r.getAttribute('Id')] = r.getAttribute('Type');
+  }
+  let strings = [];
+  const sstId = Object.keys(relType).find((k) => /\/sharedStrings$/.test(relType[k]));
+  if (sstId) {
+    const sst = await parse(relTarget[sstId]);
+    strings = byTag(sst, 'si').map((si) => byTag(si, 't').filter((t) => t.parentNode.localName !== 'rPh')
+      .map((t) => t.textContent).join(''));
+  }
+  const sheets = byTag(wb, 'sheet').map((s) => ({ name: s.getAttribute('name'), path: relTarget[attrLocal(s, 'id')] }));
+  return {
+    sheetNames: sheets.map((s) => s.name),
+    async rows(name) {
+      const sheet = sheets.find((s) => s.name === name);
+      const doc = sheet && sheet.path ? await parse(sheet.path) : null;
+      if (!doc) return [];
+      const out = [];
+      let rIdx = -1;
+      for (const row of byTag(doc, 'row')) {
+        rIdx = row.getAttribute('r') ? +row.getAttribute('r') - 1 : rIdx + 1;
+        const arr = [];
+        let ci = 0;
+        for (const c of kids(row, 'c')) {
+          const ref = c.getAttribute('r');
+          if (ref) ci = colIndex(ref);
+          const t = c.getAttribute('t'), vEl = kids(c, 'v')[0];
+          let v = null;
+          if (t === 's') v = vEl ? strings[+vEl.textContent] ?? '' : null;
+          else if (t === 'inlineStr') v = byTag(c, 't').map((x) => x.textContent).join('');
+          else if (t === 'str') v = vEl ? vEl.textContent : null;
+          else if (t === 'b') v = vEl ? vEl.textContent === '1' : null;
+          else if (t === 'e') v = null;
+          else if (vEl) { const n = parseFloat(vEl.textContent); v = Number.isFinite(n) ? n : vEl.textContent; }
+          arr[ci++] = v;
+        }
+        out[rIdx] = arr;
+      }
+      for (let i = 0; i < out.length; i++) if (!out[i]) out[i] = [];
+      return out;
+    },
+  };
+}
+
+/* ============================================================ csv reading */
+function parseCsv(text) {
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/, 1)[0];
+  const delim = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';'
+    : (first.match(/\t/g) || []).length > (first.match(/,/g) || []).length ? '\t' : ',';
+  const rows = [];
+  let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === delim) { row.push(field); field = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += ch;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+/* ========================================================= test database */
+function cleanValue(v, numeric) {
+  if (v == null || typeof v === 'boolean') return v == null ? null : String(v);
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v).trim();
+  if (s === '' || ERROR_TEXT.test(s)) return null;
+  if (numeric && /^[-+]?(\d+(,\d{3})*|\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s) && /\d/.test(s)) return Number(s.replace(/,/g, ''));
+  return s;
+}
+
+/** Turn a sheet (array of rows) into the test database; null if the layout isn't recognised. */
+function buildDatabase(rows, source) {
+  let h = -1, cols = null;
+  for (let r = 0; r < Math.min(rows.length, 20) && h < 0; r++) {
+    const norm = (rows[r] || []).map(normHead);
+    const find = (f) => {
+      for (const name of [normHead(f.head), ...(f.alias || [])]) { const i = norm.indexOf(name); if (i >= 0) return i; }
+      return -1;
+    };
+    if (find(FIELD.test) >= 0 && find(FIELD.grade) >= 0) { h = r; cols = Object.fromEntries(FIELDS.map((f) => [f.key, find(f)])); }
+  }
+  if (h < 0) return null;
+  const tests = [], seen = {};
+  for (let r = h + 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const idRaw = row[cols.test];
+    if (idRaw == null || String(idRaw).trim() === '') continue;
+    // The sheet's second row holds the column numbers 1, 2, 3 ... used by its VLOOKUPs.
+    if (Number(idRaw) === 1 && Number(row[cols.grade]) === 2) continue;
+    const id = typeof idRaw === 'number' ? String(idRaw) : String(idRaw).trim();
+    const v = {};
+    for (const f of FIELDS) v[f.key] = cols[f.key] >= 0 ? cleanValue(row[cols[f.key]], f.num != null) : null;
+    v.test = id;
+    seen[id] = (seen[id] || 0) + 1;
+    const label = seen[id] > 1 ? `${id} (${seen[id]})` : id;
+    tests.push({ label, id, row: r + 1, v });
+  }
+  if (!tests.length) return null;
+  const missing = FIELDS.filter((f) => cols[f.key] < 0).map((f) => f.head);
+  return { source, loadedAt: Date.now(), tests, missing };
+}
+function hydrate(db) {
+  db.index = new Map();
+  for (const t of db.tests) db.index.set(t.label.toLowerCase(), t);
+  db.duplicates = [...new Set(db.tests.filter((t) => t.label !== t.id).map((t) => t.id))];
+  return db;
+}
+async function loadFile(file) {
+  const name = file.name;
+  if (/\.(csv|txt)$/i.test(name)) {
+    const db = buildDatabase(parseCsv(await file.text()), name);
+    if (!db) throw new Error('No test data found. Expected the tstdata columns, starting with "Test #" and "Grade".');
+    return db;
+  }
+  if (/\.xls$/i.test(name)) throw new Error('Old .xls files are not supported: open it in Excel and save as .xlsx or .xlsm.');
+  const book = await readXlsx(await file.arrayBuffer());
+  const order = [...book.sheetNames].sort((a, b) => (b.toLowerCase() === 'tstdata') - (a.toLowerCase() === 'tstdata'));
+  for (const sheet of order) {
+    const db = buildDatabase(await book.rows(sheet), name);
+    if (db) { db.sheet = sheet; return db; }
+  }
+  throw new Error('No sheet with test data found. Expected a sheet (normally "tstdata") with columns "Test #", "Grade", "Base material" …');
+}
+
+/* ================================================================ state */
+const state = { db: null, slots: Array(DEFAULT_SLOTS).fill(''), active: 0, sortKey: 'test', sortDir: 1, filter: '' };
+const typed = {}; // slot index -> text that didn't match a test
+
+function save() {
+  try {
+    const { db, filter, ...rest } = state;
+    const dbCopy = db && { source: db.source, sheet: db.sheet, loadedAt: db.loadedAt, tests: db.tests, missing: db.missing };
+    localStorage.setItem(STORE_KEY, JSON.stringify({ db: dbCopy, state: rest }));
+  } catch (e) { /* storage unavailable: the page still works */ }
+}
+function restore() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (!saved || !saved.db) return;
+    Object.assign(state, saved.state || {});
+    state.db = hydrate(saved.db);
+  } catch (e) { /* ignore a damaged entry */ }
+}
+const testOf = (label) => (label && state.db ? state.db.index.get(label.toLowerCase()) || null : null);
+/** Filled slots, in slot order, keeping each slot's colour. */
+const picked = () => state.slots.map((l, i) => ({ i, t: testOf(l) })).filter((x) => x.t);
+function normaliseSlots() {
+  state.slots = state.slots.map((l) => (testOf(l) ? testOf(l).label : ''));
+  while (state.slots.length < DEFAULT_SLOTS) state.slots.push('');
+  if (state.active >= state.slots.length) state.active = 0;
+}
+function nextEmpty(from = 0) {
+  for (let k = 0; k < state.slots.length; k++) { const i = (from + k) % state.slots.length; if (!state.slots[i]) return i; }
+  return -1;
+}
+function readHash() {
+  const m = location.hash.match(/(?:^#|&)tests=([^&]*)/);
+  if (!m || !state.db) return;
+  const labels = decodeURIComponent(m[1]).split(',').map((s) => s.trim());
+  if (!labels.some((l) => testOf(l))) return;
+  state.slots = labels.slice(0, MAX_SLOTS).map((l) => (testOf(l) ? testOf(l).label : ''));
+  normaliseSlots();
+}
+function writeHash() {
+  const labels = state.slots.slice();
+  while (labels.length && !labels[labels.length - 1]) labels.pop();
+  const h = labels.length ? '#tests=' + labels.map(encodeURIComponent).join(',') : ' ';
+  try { history.replaceState(null, '', h === ' ' ? location.pathname + location.search : h); } catch (e) { /* file:// in some browsers */ }
+}
+
+/* ================================================================ charts */
+function niceStep(range, target = 5) {
+  const raw = range / target, mag = 10 ** Math.floor(Math.log10(raw)), n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
+}
+function axisLabel(v, max, dp) {
+  if (v === 0) return '0';
+  if (max >= 10000) return (v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'K';
+  const step = dp > 0 ? Math.min(dp, 2) : 0;
+  return v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : step, maximumFractionDigits: step });
+}
+const textW = (s, size = 11) => String(s).length * size * 0.58;
+
+/** A column with a 4px rounded data end and a square base. */
+function colPath(x, y, w, h) {
+  if (h <= 0) return '';
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+
+/**
+ * Clustered column chart.
+ * groups: [{ label, sub? , bars: [{ v, slot, test }] }]  - each bar's colour comes from its slot.
+ */
+function columnChart(width, groups, spec) {
+  const H = 300;
+  const all = groups.flatMap((g) => g.bars.map((b) => b.v)).filter(isNum);
+  const maxV = Math.max(0, ...all), minV = Math.min(0, ...all);
+  const step = niceStep((maxV - minV) || 1);
+  const top = Math.ceil(maxV / step) * step || step, bottom = Math.floor(minV / step) * step;
+  const ticks = [];
+  for (let t = bottom; t <= top + step / 2; t += step) ticks.push(+t.toFixed(10));
+  const tickW = Math.max(...ticks.map((t) => textW(axisLabel(t, top, spec.dp))));
+  const fmt = (v) => fmtNum(v, spec.dp, spec.sep);
+  const nBars = Math.max(1, ...groups.map((g) => g.bars.length));
+  const left = 26 + tickW + 8, right = 8;
+  const plotW = Math.max(60, width - left - right);
+  const band = plotW / groups.length;
+  const barStep = Math.min(nBars === 1 ? 56 : 40, (band * (nBars === 1 ? 0.6 : 0.8)) / nBars), barW = Math.max(3, barStep - 2);
+  const longest = Math.max(...groups.flatMap((g) => g.bars.map((b) => textW(isNum(b.v) ? fmt(b.v) : 'n/a'))));
+  const rotate = longest + 4 > barStep;
+  const padTop = rotate ? longest + 10 : 18;
+  const hasSub = groups.some((g) => g.sub);
+  const bottomPad = 22 + (hasSub ? 14 : 0) + (spec.x ? 20 : 0);
+  const plotH = H - padTop - bottomPad;
+  const y = (v) => padTop + ((top - v) / (top - bottom)) * plotH;
+  const y0 = y(0);
+  const parts = [];
+  for (const t of ticks) {
+    const ty = y(t);
+    parts.push(`<line class="${t === 0 ? 'baseline' : 'gridline'}" x1="${left}" x2="${left + plotW}" y1="${ty}" y2="${ty}"/>`);
+    parts.push(`<text class="tick" x="${left - 6}" y="${ty + 4}" text-anchor="end">${esc(axisLabel(t, top, spec.dp))}</text>`);
+  }
+  if (!ticks.includes(0)) parts.push(`<line class="baseline" x1="${left}" x2="${left + plotW}" y1="${y0}" y2="${y0}"/>`);
+  groups.forEach((g, gi) => {
+    const cx = left + band * gi + band / 2;
+    const x0 = cx - (g.bars.length * barStep) / 2;
+    g.bars.forEach((b, bi) => {
+      const bx = x0 + bi * barStep + 1;
+      const tipData = `data-tip="${esc(JSON.stringify({ t: b.test.label, g: b.test.v.grade, c: spec.cat ? g.label : '', v: isNum(b.v) ? fmt(b.v) : 'no value', u: spec.y }))}"`;
+      parts.push(`<rect class="hit" x="${bx - 1}" y="${padTop}" width="${barStep}" height="${plotH}" ${tipData}/>`);
+      if (isNum(b.v)) {
+        const by = Math.min(y(b.v), y0), bh = Math.abs(y(b.v) - y0);
+        parts.push(b.v >= 0 ? `<path class="bar" d="${colPath(bx, by, barW, bh)}" fill="${slotColor(b.slot)}"/>`
+          : `<rect class="bar" x="${bx}" y="${by}" width="${barW}" height="${bh}" fill="${slotColor(b.slot)}"/>`);
+        const lx = bx + barW / 2, ly = (b.v >= 0 ? by : y0) - 5;
+        parts.push(rotate ? `<text class="val num" transform="translate(${lx + 4},${ly}) rotate(-90)">${esc(fmt(b.v))}</text>`
+          : `<text class="val num" x="${lx}" y="${ly}" text-anchor="middle">${esc(fmt(b.v))}</text>`);
+      } else {
+        const lx = bx + barW / 2, ly = y0 - 5;
+        parts.push(rotate ? `<text class="na" transform="translate(${lx + 4},${ly}) rotate(-90)">n/a</text>`
+          : `<text class="na" x="${lx}" y="${ly}" text-anchor="middle">n/a</text>`);
+      }
+    });
+    const base = y(bottom);
+    parts.push(`<text class="cat" x="${cx}" y="${base + 17}" text-anchor="middle">${esc(g.label)}</text>`);
+    if (g.sub) parts.push(`<text class="catsub" x="${cx}" y="${base + 31}" text-anchor="middle">${esc(g.sub)}</text>`);
+  });
+  parts.push(`<text class="axtitle" transform="translate(13,${padTop + plotH / 2}) rotate(-90)" text-anchor="middle">${esc(spec.y)}</text>`);
+  if (spec.x) parts.push(`<text class="axtitle" x="${left + plotW / 2}" y="${H - 5}" text-anchor="middle">${esc(spec.x)}</text>`);
+  return `<svg viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc(spec.title)}">${parts.join('')}</svg>`;
+}
+
+function chartHtml(spec, sel, width) {
+  let body, legend = '';
+  if (spec.keys) {
+    const groups = SPEEDS.map((label, k) => ({ label, bars: sel.map(({ i, t }) => ({ v: t.v[spec.keys[k]], slot: i, test: t })) }));
+    const any = groups.some((g) => g.bars.some((b) => isNum(b.v)));
+    body = any ? columnChart(width, groups, { ...spec, cat: true }) : `<div class="empty">${esc(spec.empty || 'No values recorded for these tests.')}</div>`;
+    legend = `<div class="legend">${sel.map(({ i, t }) => `<span><i class="swatch" style="background:${slotColor(i)}"></i>${esc(t.label)}</span>`).join('')}</div>`;
+  } else {
+    const groups = sel.map(({ i, t }) => ({ label: t.label, sub: t.v.grade ? String(t.v.grade) : '', bars: [{ v: t.v[spec.key], slot: i, test: t }] }));
+    const any = groups.some((g) => isNum(g.bars[0].v));
+    body = any ? columnChart(width, groups, spec) : `<div class="empty">No values recorded for these tests.</div>`;
+  }
+  return `<h3>${esc(spec.title)}</h3>${spec.subtitle ? `<div class="subtitle">${esc(spec.subtitle)}</div>` : ''}${legend}${body}`;
+}
+
+/* ================================================================ render */
+function renderAll() {
+  const db = state.db;
+  $('#layout').hidden = !db;
+  $('#drop').hidden = !!db;
+  for (const id of ['exportCsv', 'print']) $('#' + id).disabled = !db;
+  if (!db) { $('#status').textContent = 'No data loaded'; return; }
+  normaliseSlots();
+  const when = fmtDate(new Date(db.loadedAt));
+  $('#status').textContent = `${db.source}${db.sheet ? ' · ' + db.sheet : ''} · ${db.tests.length} tests · loaded ${when}`;
+  $('#testIds').innerHTML = db.tests.map((t) => `<option value="${esc(t.label)}">${esc([t.v.grade, t.v.base, t.v.imp1, t.v.imp2].filter((x) => x != null).join(' · '))}</option>`).join('');
+  renderSlots();
+  renderNotices();
+  renderReport();
+  renderSortbar();
+  renderList();
+  writeHash();
+  save();
+}
+
+function renderSlots() {
+  $('#slots').innerHTML = state.slots.map((label, i) => {
+    const t = testOf(label);
+    const bad = typed[i] != null && typed[i] !== '';
+    const sub = bad ? 'Test not found' : t ? [t.v.grade, t.v.motor].filter((x) => x != null).join(' · ') : 'Empty';
+    return `<div class="slot${i === state.active ? ' active' : ''}" data-slot="${i}">
+      <div class="top"><span><i class="swatch" style="background:${slotColor(i)}"></i>Test ${i + 1}</span>
+        ${label || bad ? `<button class="x" data-clear="${i}" title="Clear Test ${i + 1}" aria-label="Clear Test ${i + 1}">×</button>` : ''}</div>
+      <input list="testIds" data-input="${i}" value="${esc(bad ? typed[i] : label)}" placeholder="Test no." autocomplete="off" spellcheck="false"
+        aria-label="Test ${i + 1}" class="${bad ? 'bad' : ''}">
+      <div class="sub${bad ? ' err' : ''}">${esc(sub)}</div>
+    </div>`;
+  }).join('');
+  $('#addSlot').disabled = state.slots.length >= MAX_SLOTS;
+  $('#clearSlots').disabled = !state.slots.some(Boolean) && !Object.keys(typed).length;
+}
+
+function renderNotices() {
+  const db = state.db, out = [];
+  const dupPicked = picked().filter(({ t }) => db.duplicates.includes(t.id));
+  if (dupPicked.length)
+    out.push(`Test ${[...new Set(dupPicked.map(({ t }) => t.id))].map(esc).join(', ')} appears more than once in the data. The second run is listed as “${esc(dupPicked[0].t.id)} (2)”.`);
+  if (db.missing && db.missing.length)
+    out.push(`Columns not found in this file, shown as blank: ${db.missing.map(esc).join(', ')}.`);
+  $('#notices').innerHTML = out.map((m) => `<div class="notice">${m}</div>`).join('');
+}
+
+function renderReport() {
+  const sel = picked();
+  if (!sel.length) {
+    $('#summary').innerHTML = '<div class="empty-state">Pick a test in one of the slots above to see its details and charts.</div>';
+    $('#charts').innerHTML = '';
+    return;
+  }
+  const head = `<thead><tr><th></th>${sel.map(({ i, t }) => `<th><i class="swatch" style="background:${slotColor(i)}"></i>${esc(t.label)}</th>`).join('')}</tr></thead>`;
+  const row = (label, key, cls = '') => {
+    const f = FIELD[key];
+    const unit = f.unit ? ` <span class="unit">(${esc(f.unit)})</span>` : '';
+    return `<tr><th>${esc(label)}${unit}</th>${sel.map(({ t }) => {
+      const v = t.v[key];
+      return `<td class="${isNum(v) && f.num != null ? 'num' : ''} ${cls}">${esc(show(key, v))}</td>`;
+    }).join('')}</tr>`;
+  };
+  const summary = SUMMARY_ROWS.map(([label, key]) => row(label, key, key === 'comments' ? 'comments' : '')).join('');
+  const details = DETAIL_GROUPS.map(([g, keys]) =>
+    `<tr class="group"><th colspan="${sel.length + 1}">${esc(g)}</th></tr>` + keys.map((k) => row(FIELD[k].head, k, k.startsWith('comm') ? 'comments' : '')).join('')).join('');
+  const wasOpen = $('#moreDetails') ? $('#moreDetails').open : false;
+  $('#summary').innerHTML = `<div class="scroll"><table class="grid summary">${head}<tbody>${summary}</tbody></table></div>
+    <details class="more" id="moreDetails"${wasOpen ? ' open' : ''}><summary>All recorded values</summary>
+      <div class="scroll" style="margin-top:8px"><table class="grid summary">${head}<tbody>${details}</tbody></table></div></details>`;
+  renderCharts();
+}
+
+function renderCharts() {
+  const sel = picked();
+  const box = $('#charts');
+  if (!sel.length) { box.innerHTML = ''; return; }
+  if (box.children.length !== CHARTS.length) box.innerHTML = CHARTS.map((c) => `<div class="chart" data-chart="${c.id}"></div>`).join('');
+  for (const spec of CHARTS) {
+    const el = box.querySelector(`[data-chart="${spec.id}"]`);
+    const width = Math.max(240, Math.floor(el.clientWidth - 24));
+    el.innerHTML = chartHtml(spec, sel, width);
+  }
+}
+
+function renderSortbar() {
+  $('#sortbar').innerHTML = '<span class="lbl">Sort by</span>' + SORTS.map(([k, label]) => {
+    const on = state.sortKey === k;
+    return `<button class="sortbtn${on ? ' on' : ''}" data-sort="${k}" aria-pressed="${on}" title="Sort the list by ${esc(label.toLowerCase())}${on ? ' (click to reverse)' : ''}">${esc(label)}${on ? (state.sortDir > 0 ? ' ▲' : ' ▼') : ''}</button>`;
+  }).join('');
+}
+
+function sortedTests() {
+  const db = state.db, k = state.sortKey, dir = state.sortDir;
+  const blank = (v) => v == null || String(v).trim() === '';
+  return db.tests.map((t, n) => ({ t, n })).sort((a, b) => {
+    const va = a.t.v[k], vb = b.t.v[k];
+    if (blank(va) !== blank(vb)) return blank(va) ? 1 : -1; // blanks always last
+    let c = 0;
+    if (!blank(va)) c = isNum(va) && isNum(vb) ? va - vb : cmpKeys(naturalKey(va), naturalKey(vb));
+    if (c === 0 && k !== 'test') c = cmpKeys(naturalKey(a.t.label), naturalKey(b.t.label));
+    return c * dir || a.n - b.n;
+  }).map((x) => x.t);
+}
+
+function renderList() {
+  const q = state.filter.trim().toLowerCase();
+  const terms = q.split(/\s+/).filter(Boolean);
+  const slotOf = new Map(state.slots.map((l, i) => [l, i]).filter(([l]) => l));
+  const rows = sortedTests().filter((t) => !terms.length || terms.every((term) =>
+    LIST_COLS.some((k) => String(t.v[k] ?? '').toLowerCase().includes(term)) || t.label.toLowerCase().includes(term)));
+  const hl = (s) => {
+    let out = esc(s);
+    for (const term of terms) out = out.replace(new RegExp(esc(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (m) => `<mark>${m}</mark>`);
+    return out;
+  };
+  $('#list tbody').innerHTML = rows.map((t) => {
+    const s = slotOf.get(t.label);
+    const mark = s != null ? `<span class="slotmark" style="background:${slotColor(s)}" title="Test ${s + 1}">${s + 1}</span>` : '';
+    return `<tr tabindex="0" data-label="${esc(t.label)}" class="${s != null ? 'picked' : ''}">${LIST_COLS.map((k, ci) =>
+      `<td>${hl(k === 'test' ? t.label : show(k, t.v[k]))}${ci === 0 ? mark : ''}</td>`).join('')}</tr>`;
+  }).join('') || `<tr><td colspan="6" style="color:var(--muted);cursor:default">No tests match “${esc(state.filter)}”.</td></tr>`;
+  $('#listCount').textContent = rows.length === state.db.tests.length ? `${rows.length} tests` : `${rows.length} of ${state.db.tests.length}`;
+}
+
+/* ================================================================ actions */
+function setSlot(i, label) {
+  delete typed[i];
+  state.slots[i] = label;
+  renderAll();
+}
+function pickFromList(label) {
+  const at = state.slots.indexOf(label);
+  if (at >= 0) { state.slots[at] = ''; delete typed[at]; state.active = at; renderAll(); return; }
+  let i = state.active;
+  if (state.slots[i]) { const e = nextEmpty(i); i = e >= 0 ? e : i; }
+  delete typed[i];
+  state.slots[i] = label;
+  const e = nextEmpty(i);
+  state.active = e >= 0 ? e : i;
+  renderAll();
+}
+function commitInput(input) {
+  const i = +input.dataset.input, text = input.value.trim();
+  if (!text) { if (state.slots[i] || typed[i] != null) setSlot(i, ''); return; }
+  const t = testOf(text);
+  if (t) { if (t.label !== state.slots[i] || typed[i] != null) setSlot(i, t.label); }
+  else { typed[i] = text; state.slots[i] = ''; renderAll(); }
+}
+
+function csvCell(v) { const s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+function exportCsv() {
+  const sel = picked();
+  const tests = sel.length ? sel.map((x) => x.t) : state.db.tests;
+  const lines = [FIELDS.map((f) => csvCell(f.head)).join(',')];
+  for (const t of tests) lines.push(FIELDS.map((f) => csvCell(f.key === 'test' ? t.label : t.v[f.key])).join(','));
+  const name = sel.length ? `Traction_Comparison_${tests.map((t) => t.label.replace(/[^0-9A-Za-z-]+/g, '_')).join('_')}.csv` : 'Traction_Test_Data.csv';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+async function openFile(file) {
+  $('#loadError').textContent = '';
+  try {
+    const db = hydrate(await loadFile(file));
+    state.db = db;
+    for (const k of Object.keys(typed)) delete typed[k];
+    renderAll();
+  } catch (e) {
+    const msg = e && e.message ? e.message : String(e);
+    if (state.db) alert(`Could not load ${file.name}: ${msg}`); else $('#loadError').textContent = `Could not load ${file.name}: ${msg}`;
+  }
+}
+
+/* ================================================================ events */
+$('#file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
+document.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); document.body.classList.add('dragover'); } });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dragover'); });
+document.addEventListener('drop', (e) => {
+  document.body.classList.remove('dragover');
+  if (e.dataTransfer.files.length) { e.preventDefault(); openFile(e.dataTransfer.files[0]); }
+});
+
+$('#slots').addEventListener('click', (e) => {
+  const clear = e.target.closest('[data-clear]');
+  if (clear) { const i = +clear.dataset.clear; state.active = i; setSlot(i, ''); return; }
+  const slot = e.target.closest('[data-slot]');
+  if (slot && +slot.dataset.slot !== state.active) {
+    state.active = +slot.dataset.slot;
+    document.querySelectorAll('#slots .slot').forEach((s) => s.classList.toggle('active', +s.dataset.slot === state.active));
+  }
+});
+$('#slots').addEventListener('focusin', (e) => {
+  const inp = e.target.closest('[data-input]');
+  if (inp) { state.active = +inp.dataset.input; document.querySelectorAll('#slots .slot').forEach((s) => s.classList.toggle('active', +s.dataset.slot === state.active)); }
+});
+$('#slots').addEventListener('change', (e) => { const inp = e.target.closest('[data-input]'); if (inp) commitInput(inp); });
+$('#slots').addEventListener('keydown', (e) => {
+  const inp = e.target.closest('[data-input]');
+  if (inp && e.key === 'Enter') { e.preventDefault(); const i = +inp.dataset.input; commitInput(inp); const next = document.querySelector(`[data-input="${i + 1}"]`); if (next) next.focus(); }
+});
+$('#slots').addEventListener('input', (e) => {
+  // Choosing from the browser's suggestion list fires "input" with an exact match: apply it straight away.
+  const inp = e.target.closest('[data-input]');
+  if (inp && testOf(inp.value.trim()) && (e.inputType === 'insertReplacementText' || e.inputType == null)) commitInput(inp);
+});
+$('#addSlot').addEventListener('click', () => {
+  if (state.slots.length < MAX_SLOTS) { state.slots.push(''); state.active = state.slots.length - 1; renderAll(); document.querySelector(`[data-input="${state.active}"]`).focus(); }
+});
+$('#clearSlots').addEventListener('click', () => {
+  for (const k of Object.keys(typed)) delete typed[k];
+  state.slots = Array(DEFAULT_SLOTS).fill(''); state.active = 0; renderAll();
+});
+
+$('#sortbar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sort]');
+  if (!b) return;
+  if (state.sortKey === b.dataset.sort) state.sortDir *= -1; else { state.sortKey = b.dataset.sort; state.sortDir = 1; }
+  renderSortbar(); renderList(); save();
+  $('#listWrap').scrollTop = 0;
+});
+$('#filter').addEventListener('input', (e) => { state.filter = e.target.value; renderList(); });
+$('#list').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-label]'); if (tr) pickFromList(tr.dataset.label); });
+$('#list').addEventListener('keydown', (e) => {
+  const tr = e.target.closest('tr[data-label]');
+  if (!tr) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const l = tr.dataset.label; pickFromList(l); const again = document.querySelector(`#list tr[data-label="${CSS.escape(l)}"]`); if (again) again.focus(); }
+  else if (e.key === 'ArrowDown' && tr.nextElementSibling) { e.preventDefault(); tr.nextElementSibling.focus(); }
+  else if (e.key === 'ArrowUp' && tr.previousElementSibling) { e.preventDefault(); tr.previousElementSibling.focus(); }
+});
+$('#forget').addEventListener('click', () => {
+  try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
+  state.db = null; state.slots = Array(DEFAULT_SLOTS).fill(''); renderAll();
+});
+$('#exportCsv').addEventListener('click', exportCsv);
+$('#print').addEventListener('click', () => window.print());
+window.addEventListener('hashchange', () => { readHash(); renderAll(); });
+
+// Tooltips on chart bars.
+const tip = $('#tip');
+$('#charts').addEventListener('mousemove', (e) => {
+  const hit = e.target.closest('.hit');
+  document.querySelectorAll('#charts .bar.on').forEach((b) => b.classList.remove('on'));
+  if (!hit) { tip.hidden = true; return; }
+  const d = JSON.parse(hit.dataset.tip);
+  const bar = hit.nextElementSibling;
+  if (bar && bar.classList.contains('bar')) bar.classList.add('on');
+  tip.innerHTML = `<b>${esc(d.t)}</b>${d.g ? ` · ${esc(d.g)}` : ''}${d.c ? `<br>${esc(d.c)}` : ''}<br><span class="tv">${esc(d.v)}</span> ${d.v === 'no value' ? '' : esc(d.u)}`;
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+$('#charts').addEventListener('mouseleave', () => { tip.hidden = true; document.querySelectorAll('#charts .bar.on').forEach((b) => b.classList.remove('on')); });
+
+// Redraw charts at their new width when the window (or print layout) changes size.
+let resizeTimer = 0, lastW = 0;
+new ResizeObserver(() => {
+  const w = $('#charts').clientWidth;
+  if (Math.abs(w - lastW) < 2) return;
+  lastW = w;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (state.db) renderCharts(); }, 60);
+}).observe($('#charts'));
+window.addEventListener('beforeprint', () => { if (state.db) renderCharts(); });
+
+restore();
+readHash();
+renderAll();
+</script>
+</body>
+</html>
