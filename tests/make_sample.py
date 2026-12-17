@@ -1,6 +1,7 @@
 """Write a small made-up workbook laid out like the tstdata sheet of Traction_Comparison.xlsm.
 
-usage: python make_sample.py OUT.xlsx
+usage: python make_sample.py OUT.xlsx [--extra]
+--extra adds a fifth test (90-20), to stand in for the workbook after new results were added.
 The values are invented; they only exercise the page (layout, gaps, text, duplicates).
 """
 import sys
@@ -30,16 +31,19 @@ ROWS = [
 ]
 
 
-def main(out):
+EXTRA = row('90-20', 'NEW500', 234, '42D', 'DT2', 9000020, 'GE752', (33000, 34000, 35000), (110, 70, 65), 360, 34000, 45.0, 'added later')
+
+
+def main(out, extra=False):
     wb = openpyxl.Workbook()
     wb.active.title = 'Comparisons'
     ws = wb.create_sheet('tstdata')
     ws.append(HEADERS)
     ws.append(list(range(1, len(HEADERS) + 1)))  # the column-number row the VLOOKUPs use
-    for r in ROWS:
+    for r in ROWS + ([EXTRA] if extra else []):
         ws.append(r)
     wb.save(out)
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], '--extra' in sys.argv[2:])

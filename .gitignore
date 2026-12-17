@@ -6,3 +6,5 @@
 !tests/*.py
 node_modules/
 __pycache__/
+# Copies of the page saved with "⬇ Page with data" contain test data.
+*_with_data*.html

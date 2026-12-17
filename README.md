@@ -28,10 +28,35 @@ sheet directly, so you keep adding tests there exactly as before.
 6. **Print / PDF** prints the comparison (landscape). **⬇ CSV** saves every recorded value
    for the selected tests.
 
-The page remembers the data file and the selected tests on that computer, so next time
-it opens ready to go. Click **Open data file…** again after adding tests to the workbook.
-The selected tests are also kept in the page address (`…html#tests=19-24,19-30`), so a
+The selected tests are kept in the page address (`…html#tests=19-24,19-30`), so a
 bookmark reopens the same comparison.
+
+## Keeping the data: load the workbook only when it changes
+
+The page keeps the last data it loaded, so it opens ready to go. There are three ways it does
+this; the newest data among them is always the one shown.
+
+1. **The workbook is remembered (Edge and Chrome).** After you pick the workbook with
+   **Open data file…**, the page remembers the file itself. Each time you open the page, and
+   each time you come back to it (for example after saving the workbook in Excel), it checks
+   the workbook and reloads it if it has been saved since. A yellow bar says when that
+   happens. The status line under the title shows *updates automatically* while this works.
+   * After the browser has been closed, it may ask once for permission to read the file
+     again. The button then reads **↻ Check Traction_Comparison.xlsm**: click it and choose
+     *Allow on every visit* if offered. Until then, the last loaded data is shown.
+   * If the workbook is moved or renamed, the page says so. Use **Open data file…** to pick it again.
+   * **↻ Reload Traction_Comparison.xlsm** re-reads it on demand.
+2. **The data is remembered in the browser** on that computer (any browser).
+3. **⬇ Page with data** saves a copy of the page (`Traction_Comparison_with_data.html`) with
+   all the test data built in. It opens ready to use on any computer and in any browser,
+   without the workbook. Use this if the page forgets its data each time you close the
+   browser (some company browser settings clear stored data), or to give colleagues a copy.
+   Put it where people open the page, for example replacing the copy on the shared drive.
+   After the workbook changes, load it into the page and save a new copy. If someone loads
+   a newer workbook into that copy, the newer data is used.
+
+**Forget saved data** (under the test list) clears what this browser remembers. A copy
+with built-in data keeps showing its own data.
 
 ## What it shows
 
@@ -63,17 +88,28 @@ and value. Values that are blank or text in the workbook (`NA`, a space, `#N/A`)
 
 ## Developer notes
 
-This repository is public, so `.gitignore` keeps workbooks and CSV exports out of it.
-Don't commit real test data.
+This repository is public, so `.gitignore` keeps workbooks, CSV exports and
+`*_with_data*.html` copies out of it. Don't commit real test data. In
+`Traction_Comparison.html`, the `<script id="builtInData">` element must stay empty.
 
-The end-to-end check runs the page in headless Chromium against a made-up workbook:
+The checks run the page in headless Chromium against made-up workbooks:
 
 ```bash
 python tests/make_sample.py /tmp/sample.xlsx
 ```
 
 ```bash
+python tests/make_sample.py /tmp/extra.xlsx --extra
+```
+
+```bash
 node tests/check.cjs /tmp/sample.xlsx
 ```
 
-It needs Python with `openpyxl`, and Node with `playwright`.
+```bash
+node tests/persist.cjs /tmp/sample.xlsx /tmp/extra.xlsx
+```
+
+`check.cjs` covers the comparison itself. `persist.cjs` covers the built-in data copy and the
+automatic reload of a changed workbook (with a stand-in for the browser's file picker,
+which can't be driven headless). They need Python with `openpyxl`, and Node with `playwright`.

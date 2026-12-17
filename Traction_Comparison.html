@@ -35,6 +35,7 @@
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--ink);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
 button, input { font: inherit; color: inherit; }
@@ -160,6 +161,12 @@ mark { background: var(--hilite); color: inherit; padding: 0; }
 .dropzone li { margin: 6px 0; }
 body.dragover .dropzone, body.dragover main { outline: 3px dashed var(--accent); outline-offset: -8px; }
 .error { color: var(--err); font-weight: 600; }
+.flash { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 16px;
+  background: var(--hilite); border-bottom: 1px solid var(--line); font-size: 13px; }
+.flash[hidden] { display: none; }
+.flash.err { background: var(--err-soft); color: var(--err); }
+.flash .x { border: 0; background: none; cursor: pointer; color: inherit; font-size: 16px; line-height: 1; padding: 0 4px; }
+.btn.attention { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
 .notice { background: var(--hilite); border-radius: 6px; padding: 6px 10px; font-size: 12px; margin-top: 8px; }
 
 @media (max-width: 600px) {
@@ -192,13 +199,15 @@ body.dragover .dropzone, body.dragover main { outline: 3px dashed var(--accent);
     <p class="status" id="status">No data loaded</p>
   </div>
   <div class="actions">
-    <label class="btn primary" title="Open Traction_Comparison.xlsm (the tstdata sheet is read) or a CSV with the same columns">
-      Open data file…<input type="file" id="file" accept=".xlsx,.xlsm,.csv,.txt" hidden>
-    </label>
+    <button class="btn primary" id="open" title="Open Traction_Comparison.xlsm (the tstdata sheet is read) or a CSV with the same columns">Open data file…</button>
+    <input type="file" id="file" accept=".xlsx,.xlsm,.csv,.txt" hidden>
+    <button class="btn" id="reload" hidden title="Read the workbook again. The page also does this by itself whenever the workbook has been saved.">↻ Reload</button>
+    <button class="btn" id="saveWithData" disabled title="Save a copy of this page with the test data built in. It opens ready to use, on any computer and in any browser, without loading the workbook.">⬇ Page with data</button>
     <button class="btn" id="exportCsv" disabled title="All recorded values for the selected tests">⬇ CSV</button>
     <button class="btn" id="print" disabled title="Print, or save as PDF">Print / PDF</button>
   </div>
 </header>
+<div class="flash no-print" id="flash" hidden><span id="flashText"></span><button class="x" id="flashClose" aria-label="Dismiss">×</button></div>
 
 <div class="layout" id="layout" hidden>
   <main id="main">
@@ -238,7 +247,7 @@ body.dragover .dropzone, body.dragover main { outline: 3px dashed var(--accent);
       </table>
     </div>
     <p class="hint">Click a test to put it in the highlighted slot; click it again to remove it. Click a sort button twice to reverse the order.</p>
-    <p class="hint">Data is remembered on this computer. <button class="btn small" id="forget">Forget saved data</button></p>
+    <p class="hint" id="rememberHint">Data is remembered on this computer. <button class="btn small" id="forget">Forget saved data</button></p>
   </aside>
 </div>
 
@@ -250,11 +259,15 @@ body.dragover .dropzone, body.dragover main { outline: 3px dashed var(--accent);
     <li>Pick up to five tests (or add more slots), by typing the test number or clicking it in the test list.</li>
     <li>Sort the test list by test, grade, base material, impregnant or LSO, then print or save as PDF.</li>
   </ol>
+  <p id="reopenRow" hidden><button class="btn primary" id="reopen">↻ Reopen the workbook</button></p>
   <p class="hint">Everything runs in this browser. The file is not uploaded anywhere.</p>
   <p class="error" id="loadError"></p>
 </div>
 
 <div class="tooltip" id="tip" hidden></div>
+
+<!-- "⬇ Page with data" saves a copy of this page with the test data in the next element. Keep it empty in the repository. -->
+<script type="application/json" id="builtInData"></script>
 
 <script>
 'use strict';
@@ -573,20 +586,100 @@ async function loadFile(file) {
 const state = { db: null, slots: Array(DEFAULT_SLOTS).fill(''), active: 0, sortKey: 'test', sortDir: 1, filter: '' };
 const typed = {}; // slot index -> text that didn't match a test
 
+/*
+ * Keeping the data, so the workbook only has to be loaded again when it changes. Three layers:
+ *  1. Browser storage: the last data loaded on this computer (localStorage).
+ *  2. The workbook file itself (Edge / Chrome): the file picked with "Open data file…" is remembered
+ *     and read again whenever it has been saved since (on opening the page and on returning to it).
+ *  3. Data built into the page: "⬇ Page with data" saves a copy of this page with the data inside,
+ *     for browsers or company settings that clear storage, and for sharing with colleagues.
+ * When more than one is available, the data from the most recently saved workbook wins.
+ */
+const dbFields = (db) => ({ source: db.source, sheet: db.sheet, loadedAt: db.loadedAt, fileModified: db.fileModified,
+  fileSize: db.fileSize, tests: db.tests, missing: db.missing });
+const dataStamp = (db) => (db && (db.fileModified || db.loadedAt)) || 0;
+let usingBuiltIn = false;     // the data on screen came from this page's built-in copy
+let fileHandle = null;        // the remembered workbook (File System Access API), or null
+let needsPermission = false;  // the browser wants a click before reading the remembered workbook again
+
 function save() {
   try {
     const { db, filter, ...rest } = state;
-    const dbCopy = db && { source: db.source, sheet: db.sheet, loadedAt: db.loadedAt, tests: db.tests, missing: db.missing };
-    localStorage.setItem(STORE_KEY, JSON.stringify({ db: dbCopy, state: rest }));
-  } catch (e) { /* storage unavailable: the page still works */ }
+    localStorage.setItem(STORE_KEY, JSON.stringify({ db: db && dbFields(db), state: rest }));
+  } catch (e) { /* storage unavailable or full: the page still works */ }
 }
 function restore() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (!saved || !saved.db) return;
+    if (!saved || !saved.db) return false;
     Object.assign(state, saved.state || {});
     state.db = hydrate(saved.db);
-  } catch (e) { /* ignore a damaged entry */ }
+    return true;
+  } catch (e) { return false; /* ignore a damaged entry */ }
+}
+
+// The page's own HTML, captured before anything is drawn, with the built-in data slot emptied.
+const BUILT_IN_TAG = '<script type="application/json" id="builtInData">';
+const BUILT_IN_JSON = (document.getElementById('builtInData') || {}).textContent || '';
+const PAGE_SOURCE = (() => {
+  const el = document.getElementById('builtInData');
+  if (!el) return '';
+  el.textContent = '';
+  const html = '<!doctype html>\n' + document.documentElement.outerHTML;
+  el.textContent = BUILT_IN_JSON;
+  return html;
+})();
+function readBuiltIn() {
+  try {
+    if (!BUILT_IN_JSON.trim()) return null;
+    const d = JSON.parse(BUILT_IN_JSON);
+    return d && Array.isArray(d.tests) && d.tests.length ? d : null;
+  } catch (e) { return null; }
+}
+function savePageWithData() {
+  const db = state.db;
+  const marker = BUILT_IN_TAG + '</' + 'script>';
+  if (!db || !PAGE_SOURCE.includes(marker)) { alert('Sorry, this page could not save a copy of itself.'); return; }
+  const json = JSON.stringify({ ...dbFields(db), slots: state.slots, savedAt: Date.now() }).replace(/</g, '\\u003c');
+  const html = PAGE_SOURCE.replace(marker, BUILT_IN_TAG + json + '</' + 'script>');
+  download(new Blob([html], { type: 'text/html' }), 'Traction_Comparison_with_data.html');
+  flash(`Saved Traction_Comparison_with_data.html with the ${db.tests.length} tests from ${db.source} built in. ` +
+    'Put it where you and others open the page (for example the shared drive, replacing the old copy). ' +
+    'Save it again after the workbook changes.');
+}
+
+// A tiny key/value store in IndexedDB, which (unlike localStorage) can hold a file handle.
+const kv = {
+  open() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('traction-compare', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await kv.open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('kv', mode), req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => { db.close(); res(req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
+    });
+  },
+  get: (k) => kv.run('readonly', (s) => s.get(k)),
+  set: (k, v) => kv.run('readwrite', (s) => s.put(v, k)),
+  del: (k) => kv.run('readwrite', (s) => s.delete(k)),
+};
+async function rememberHandle(handle) {
+  fileHandle = handle || null;
+  needsPermission = false;
+  try { if (handle) await kv.set('handle', handle); else await kv.del('handle'); } catch (e) { /* not available here */ }
+}
+
+function flash(text, isError = false) {
+  $('#flashText').textContent = text || '';
+  $('#flash').classList.toggle('err', !!isError);
+  $('#flash').hidden = !text;
 }
 const testOf = (label) => (label && state.db ? state.db.index.get(label.toLowerCase()) || null : null);
 /** Filled slots, in slot order, keeping each slot's colour. */
@@ -718,11 +811,11 @@ function renderAll() {
   const db = state.db;
   $('#layout').hidden = !db;
   $('#drop').hidden = !!db;
-  for (const id of ['exportCsv', 'print']) $('#' + id).disabled = !db;
+  for (const id of ['exportCsv', 'print', 'saveWithData']) $('#' + id).disabled = !db;
+  renderFileControls();
   if (!db) { $('#status').textContent = 'No data loaded'; return; }
   normaliseSlots();
-  const when = fmtDate(new Date(db.loadedAt));
-  $('#status').textContent = `${db.source}${db.sheet ? ' · ' + db.sheet : ''} · ${db.tests.length} tests · loaded ${when}`;
+  renderStatus();
   $('#testIds').innerHTML = db.tests.map((t) => `<option value="${esc(t.label)}">${esc([t.v.grade, t.v.base, t.v.imp1, t.v.imp2].filter((x) => x != null).join(' · '))}</option>`).join('');
   renderSlots();
   renderNotices();
@@ -870,34 +963,175 @@ function exportCsv() {
   const lines = [FIELDS.map((f) => csvCell(f.head)).join(',')];
   for (const t of tests) lines.push(FIELDS.map((f) => csvCell(f.key === 'test' ? t.label : t.v[f.key])).join(','));
   const name = sel.length ? `Traction_Comparison_${tests.map((t) => t.label.replace(/[^0-9A-Za-z-]+/g, '_')).join('_')}.csv` : 'Traction_Test_Data.csv';
+  download(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv' }), name);
+}
+function download(blob, name) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(blob);
   a.download = name;
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
-async function openFile(file) {
+/* ======================================================== loading data */
+/**
+ * Load a workbook or CSV. `handle` is its file handle when the browser gives one (Edge / Chrome):
+ * it is remembered so the file can be read again when it changes.
+ */
+async function openFile(file, handle = null, { auto = false } = {}) {
   $('#loadError').textContent = '';
   try {
     const db = hydrate(await loadFile(file));
+    db.fileModified = file.lastModified || null;
+    db.fileSize = file.size;
     state.db = db;
+    usingBuiltIn = false;
     for (const k of Object.keys(typed)) delete typed[k];
+    await rememberHandle(handle);
+    if (!auto) flash(handle ? `Loaded ${file.name}. The page will read it again by itself whenever it is saved, so there's no need to open it each time.` : '');
     renderAll();
+    return true;
   } catch (e) {
-    const msg = e && e.message ? e.message : String(e);
-    if (state.db) alert(`Could not load ${file.name}: ${msg}`); else $('#loadError').textContent = `Could not load ${file.name}: ${msg}`;
+    const msg = `Could not load ${file.name}: ${e && e.message ? e.message : String(e)}`;
+    if (state.db) flash(msg, true); else $('#loadError').textContent = msg;
+    return false;
+  }
+}
+async function pickFile() {
+  if (typeof window.showOpenFilePicker === 'function') {
+    let handle;
+    try {
+      [handle] = await window.showOpenFilePicker({
+        id: 'traction-data',
+        types: [{ description: 'Traction comparison workbook or CSV', accept: {
+          'application/vnd.ms-excel.sheet.macroEnabled.12': ['.xlsm'],
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+          'text/csv': ['.csv', '.txt'] } }],
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError' && !/intercept/i.test(e.message)) return; // the user cancelled
+      $('#file').click(); // picker not allowed here: fall back to the ordinary file box
+      return;
+    }
+    await openFile(await handle.getFile(), handle);
+  } else {
+    $('#file').click();
+  }
+}
+
+/**
+ * Read the remembered workbook again if it was saved since the data on screen was loaded.
+ * `interactive` = the user clicked Reload: ask the browser for permission if needed and always re-read.
+ */
+let checking = false, lastCheck = 0;
+async function checkForChanges(interactive = false) {
+  if (!fileHandle || checking) return;
+  if (!interactive && Date.now() - lastCheck < 1500) return;
+  checking = true;
+  lastCheck = Date.now();
+  const name = fileHandle.name;
+  try {
+    let perm = fileHandle.queryPermission ? await fileHandle.queryPermission({ mode: 'read' }) : 'granted';
+    if (perm !== 'granted' && interactive && fileHandle.requestPermission) perm = await fileHandle.requestPermission({ mode: 'read' });
+    needsPermission = perm !== 'granted';
+    if (needsPermission) {
+      if (interactive) flash(`The browser did not allow reading ${name}. Use Open data file… to pick it again.`, true);
+      return;
+    }
+    const file = await fileHandle.getFile();
+    const db = state.db;
+    const changed = !db || (db.source === file.name
+      ? file.lastModified !== db.fileModified || file.size !== db.fileSize
+      : file.lastModified > dataStamp(db));
+    if (!changed && !interactive) return;
+    if (await openFile(file, fileHandle, { auto: true })) {
+      flash(changed && db ? `${name} has changed (saved ${fmtDate(new Date(file.lastModified))}), so the page has reloaded it.`
+        : changed ? '' : `${name} reloaded. It hasn't changed since it was last loaded.`);
+    }
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') {
+      flash(`Can't find ${name} any more (moved, renamed or deleted). Use Open data file… to pick it again. The data already loaded is still shown.`, true);
+      await rememberHandle(null);
+    } else if (interactive) {
+      flash(`Could not read ${name}: ${e && e.message ? e.message : e}`, true);
+    }
+  } finally {
+    checking = false;
+    renderFileControls();
+  }
+}
+
+function renderFileControls() {
+  const r = $('#reload');
+  r.hidden = !fileHandle;
+  if (fileHandle) {
+    r.textContent = `↻ ${needsPermission ? 'Check' : 'Reload'} ${fileHandle.name}`;
+    r.classList.toggle('attention', needsPermission);
+    r.title = needsPermission
+      ? `Click to let the page read ${fileHandle.name} and pick up any changes. Your browser asks once per visit; choose “Allow on every visit” if offered.`
+      : `Read ${fileHandle.name} again. The page also does this by itself whenever the workbook has been saved.`;
+  }
+  $('#reopenRow').hidden = !(fileHandle && !state.db);
+  if (fileHandle) $('#reopen').textContent = `↻ Reopen ${fileHandle.name}`;
+  if (state.db) renderStatus();
+}
+function renderStatus() {
+  const db = state.db;
+  const parts = [`${db.source}${db.sheet ? ' · ' + db.sheet : ''}`, `${db.tests.length} tests`];
+  if (db.fileModified) parts.push(`workbook saved ${fmtDate(new Date(db.fileModified))}`);
+  else parts.push(`loaded ${fmtDate(new Date(db.loadedAt))}`);
+  if (usingBuiltIn) parts.push('built into this page');
+  else if (fileHandle && !needsPermission) parts.push('updates automatically');
+  $('#status').textContent = parts.join(' · ');
+  $('#rememberHint').firstChild.textContent = usingBuiltIn
+    ? 'This copy of the page has the data built in. '
+    : 'Data is remembered on this computer. ';
+}
+
+/** Choose the newest of: data remembered in this browser, data built into this page. Then check the workbook. */
+async function startUp() {
+  const hadSaved = restore();
+  const built = readBuiltIn();
+  if (built && (!state.db || dataStamp(built) >= dataStamp(state.db))) {
+    const { slots, savedAt, ...db } = built;
+    state.db = hydrate(db);
+    usingBuiltIn = true;
+    if (!hadSaved && Array.isArray(slots)) state.slots = slots.slice(0, MAX_SLOTS);
+  }
+  readHash();
+  try { fileHandle = (await kv.get('handle')) || null; } catch (e) { fileHandle = null; }
+  renderAll();
+  if (fileHandle) {
+    await checkForChanges(false);
+    if (needsPermission && state.db)
+      flash(`Showing the data last loaded from ${fileHandle.name}. Click “↻ Check ${fileHandle.name}” to pick up any changes ` +
+        '(your browser asks once per visit; choose “Allow on every visit” if it offers it).');
   }
 }
 
 /* ================================================================ events */
+$('#open').addEventListener('click', pickFile);
+$('#reload').addEventListener('click', () => checkForChanges(true));
+$('#reopen').addEventListener('click', () => checkForChanges(true));
+$('#saveWithData').addEventListener('click', savePageWithData);
+$('#flashClose').addEventListener('click', () => flash(''));
 $('#file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
+// Coming back to the page (another tab, or Excel after saving the workbook): look for changes.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForChanges(false); });
+window.addEventListener('focus', () => checkForChanges(false));
 document.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); document.body.classList.add('dragover'); } });
 document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dragover'); });
 document.addEventListener('drop', (e) => {
   document.body.classList.remove('dragover');
-  if (e.dataTransfer.files.length) { e.preventDefault(); openFile(e.dataTransfer.files[0]); }
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  const item = e.dataTransfer.items && e.dataTransfer.items[0];
+  // Edge / Chrome can hand over a file handle for a dropped file, so it can be remembered too.
+  const getHandle = item && item.kind === 'file' && item.getAsFileSystemHandle ? item.getAsFileSystemHandle() : null;
+  if (!getHandle) { openFile(file); return; }
+  getHandle.then((h) => openFile(file, h && h.kind === 'file' ? h : null), () => openFile(file));
 });
 
 $('#slots').addEventListener('click', (e) => {
@@ -947,9 +1181,15 @@ $('#list').addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowDown' && tr.nextElementSibling) { e.preventDefault(); tr.nextElementSibling.focus(); }
   else if (e.key === 'ArrowUp' && tr.previousElementSibling) { e.preventDefault(); tr.previousElementSibling.focus(); }
 });
-$('#forget').addEventListener('click', () => {
+$('#forget').addEventListener('click', async () => {
   try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
-  state.db = null; state.slots = Array(DEFAULT_SLOTS).fill(''); renderAll();
+  await rememberHandle(null);
+  const built = readBuiltIn();
+  state.db = null; usingBuiltIn = false;
+  if (built) { const { slots, savedAt, ...db } = built; state.db = hydrate(db); usingBuiltIn = true; }
+  state.slots = Array(DEFAULT_SLOTS).fill('');
+  flash(built ? 'Forgot the data saved in this browser. The data built into this page is still shown.' : '');
+  renderAll();
 });
 $('#exportCsv').addEventListener('click', exportCsv);
 $('#print').addEventListener('click', () => window.print());
@@ -985,9 +1225,7 @@ new ResizeObserver(() => {
 }).observe($('#charts'));
 window.addEventListener('beforeprint', () => { if (state.db) renderCharts(); });
 
-restore();
-readHash();
-renderAll();
+startUp();
 </script>
 </body>
 </html>
