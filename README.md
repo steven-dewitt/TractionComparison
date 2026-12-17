@@ -17,8 +17,11 @@ sheet directly, so you keep adding tests there exactly as before.
    `Traction_Comparison.xlsm`, or a CSV with the same columns as `tstdata`. The file is
    read inside the browser and **never uploaded anywhere**.
 4. Pick tests:
-   * Type a test number into a slot (*Test 1* to *Test 5*), or pick one from the
-     drop-down suggestions, the same as the *Select Data* cells; or
+   * Click a slot (*Test 1* to *Test 5*) or its **▾** to drop down the full list of tests,
+     with each test's grade, base material, impregnants and motor, then click one. Typing
+     narrows the list (a test number, or a grade such as `T959`). The arrow keys and **Enter**
+     work too, and **Esc** closes the list. You can also type a full test number and press
+     **Enter**, the same as the *Select Data* cells; or
    * Click a test in the **Test list** on the right to put it in the highlighted slot.
      Click it again to take it out.
    * **+ Add test** adds slots, up to 8 tests.

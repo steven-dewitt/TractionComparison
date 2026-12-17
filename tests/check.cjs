@@ -35,6 +35,38 @@ const { chromium } = require('playwright');
   assert.deepEqual(await vals('coast'), ['350', '300', 'n/a']);
   assert.equal(await page.textContent('[data-chart="life"] .axtitle'), 'Miles Per 1/8 Inch');
 
+  // Drop-down: ▾ on a filled slot lists every test (not just the one typed), in test-list order.
+  const options = () => page.$$eval('#combo:not([hidden]) .opt b', (b) => b.map((x) => x.textContent));
+  await page.click('[data-drop="0"]');
+  assert.deepEqual(await options(), ['90-2', '90-3', '90-10', '90-10 (2)']);
+  assert.equal(await page.textContent('#combo .opt.cur b'), '90-2');
+  assert.match(await page.textContent('#combo .opt:nth-child(3) .meta'), /AB200 · 591 · 31 · GE752/);
+  await page.click('#combo .opt:has-text("90-3")');
+  assert.equal(await page.inputValue('[data-input="0"]'), '90-3');
+  assert.equal(await page.isVisible('#combo'), false);
+  await page.click('[data-drop="0"]');
+  await page.click('[data-drop="0"]'); // second click closes it
+  assert.equal(await page.isVisible('#combo'), false);
+  await page.click('[data-drop="0"]');
+  await page.click('#combo .opt:has-text("90-2")');
+  assert.equal(await page.inputValue('[data-input="0"]'), '90-2');
+  // Clicking into an empty slot opens the full list; typing narrows it; arrow keys + Enter choose.
+  await page.click('[data-input="3"]');
+  assert.equal((await options()).length, 4);
+  await page.keyboard.type('90-1');
+  assert.deepEqual(await options(), ['90-10', '90-10 (2)']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('[data-input="3"]'), '90-10 (2)');
+  // Typing matches grades, materials etc. too; Escape closes without changing the slot.
+  await page.click('[data-input="4"]');
+  await page.keyboard.type('mm3');
+  assert.deepEqual(await options(), ['90-3']);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('#combo'), false);
+  assert.equal(await page.inputValue('[data-input="4"]'), '');
+  await page.click('[data-clear="3"]');
+
   // Unknown test number.
   await page.fill('[data-input="3"]', '99-99');
   await page.press('[data-input="3"]', 'Enter');
